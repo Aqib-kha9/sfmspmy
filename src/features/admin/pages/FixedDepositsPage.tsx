@@ -152,7 +152,7 @@ export const OFFICIAL_FD_SCHEMES: OfficialFdScheme[] = [
         ratePercent: 10.0,
         badge: 'Custom',
         isCustom: true,
-        description: 'इच्छिक रक्कम (उदा. ₹५ लाख, ₹१० लाख) व कालावधी (दिवस किंवा महिने) टाका',
+        description: 'इच्छिक रक्कम (उदा. ₹५० लाख, ₹१ कोटी, ₹२ कोटी पर्यंत) व कालावधी (दिवस किंवा महिने) टाका',
     },
 ];
 
