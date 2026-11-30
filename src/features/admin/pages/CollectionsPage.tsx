@@ -593,9 +593,9 @@ export function ReverseActionModal({ record, onClose, onSave }: { record: Collec
 
 export function CollectionDetail({ record, onClose, onToast, onReview, onAllocate, onDeleteDuplicate, onReverse, onEdit }: { record: CollectionRecord; onClose: () => void; onToast: (message: string) => void; onReview: () => void; onAllocate: () => void; onDeleteDuplicate: () => void; onReverse: () => void; onEdit?: () => void }) {
     const { hasRole } = useAuth();
-    const canReviewOrAllocate = hasRole('managing_director', 'president', 'vice_president', 'manager');
+    const canReviewOrAllocate = hasRole('managing_director', 'president', 'vice_president', 'manager', 'clerk', 'cashier');
     const canReverse = hasRole('managing_director', 'president');
-    const canDeleteDuplicate = hasRole('managing_director', 'president', 'manager');
+    const canDeleteDuplicate = hasRole('managing_director', 'president', 'manager', 'clerk', 'cashier');
     const metadata = [
         ['Receipt number', record.id],
         ['Collection id', record.collectionId],

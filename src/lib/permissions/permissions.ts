@@ -100,8 +100,10 @@ export const rolePermissions: Record<StaffRole, Permission[]> = {
     clerk: [
         'customers.read', 'customers.write',
         'deposits.read', 'deposits.write',
-        'loans.read', 'loans.write', 'withdrawals.read', 'withdrawals.create',
-        'collections.read', 'reports.read', 'agents.read',
+        'loans.read', 'loans.write', 'loans.approve',
+        'withdrawals.read', 'withdrawals.create',
+        'collections.read', 'collections.write',
+        'reports.read', 'agents.read',
     ],
 
     collection_agent: [

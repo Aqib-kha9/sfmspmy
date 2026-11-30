@@ -1331,8 +1331,8 @@ export function LoanDetail({
     const charges = (record.processingFee ?? 0) + (record.documentationFee ?? 0) + (record.insuranceFee ?? 0) + (record.otherCharges ?? 0);
     const canApproveStage = record.lifecycle === 'Application' || record.lifecycle === 'Underwriting';
     const canDisburseStage = record.lifecycle === 'Approved';
-    const roleCanApprove = hasRole('president', 'vice_president', 'managing_director', 'super_admin');
-    const roleCanComplete = hasRole('president', 'vice_president', 'managing_director', 'super_admin');
+    const roleCanApprove = hasRole('president', 'vice_president', 'managing_director', 'super_admin', 'manager', 'clerk');
+    const roleCanComplete = hasRole('president', 'vice_president', 'managing_director', 'super_admin', 'manager', 'clerk');
     const roleCanWriteLoan = can('loans.write');
     const isOpenLoan = record.lifecycle !== 'Settled' && record.lifecycle !== 'Written off' && record.lifecycle !== 'Completed';
 
@@ -1917,7 +1917,7 @@ export function LoansPage() {
     const [activeReceipt, setActiveReceipt] = useState<ReceiptData | null>(null);
     const [toast, setToast] = useState('');
     const { hasRole } = useAuth();
-    const roleCanComplete = hasRole('president', 'vice_president', 'managing_director', 'super_admin');
+    const roleCanComplete = hasRole('president', 'vice_president', 'managing_director', 'super_admin', 'manager', 'clerk');
     const pageSize = 4;
     const notify = (message: string) => { setToast(message); window.setTimeout(() => setToast(''), 2600); };
     const close = () => { setModal(null); setSelected(undefined); setDeleteLoanTarget(null); };
