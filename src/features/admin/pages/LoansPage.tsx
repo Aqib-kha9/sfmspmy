@@ -751,7 +751,11 @@ export function LoanLifecycleModal({ record, kind, onClose, onSave }: { record: 
                 : <>
                     <label><span>Settlement date <Req /></span><input type="date" value={settledOn} onChange={(event) => setSettledOn(event.target.value)} aria-label="Settlement date" /></label>
                     <label><span>Settlement note <Opt /></span><input value={reason} onChange={(event) => setReason(event.target.value)} maxLength={500} aria-label="Settlement note" /></label>
-                    <p className="form-note full-field">Outstanding balance on the ledger: ₹{record.outstandingAmount.toLocaleString('en-IN')}. Settle is only accepted while this reads zero.</p>
+                    <p className="form-note full-field">
+                        {(record.totalPayable && record.paidAmount >= record.totalPayable) || record.outstandingAmount === 0
+                            ? `This loan has been fully paid (Collected: ₹${record.paidAmount.toLocaleString('en-IN')}). Settle will permanently close the loan.`
+                            : `Outstanding balance on the ledger: ₹${record.outstandingAmount.toLocaleString('en-IN')}. Settle is only accepted while this reads zero.`}
+                    </p>
                 </>}
             {error && <p className="form-error full-field">{error}</p>}
             <div className="admin-form-actions full-field">
@@ -1359,18 +1363,18 @@ export function LoanDetail({
                 <div className="customer-detail-grid">
                     <div><span>दिलेले मुद्दल (Disbursed Principal)</span><strong className="table-amount">₹{record.principal.toLocaleString('en-IN')}</strong></div>
                     <div><span>जमा रक्कम (Collected to Date)</span><strong className="green-text" style={{ color: '#059669' }}>₹{record.paidAmount.toLocaleString('en-IN')}</strong></div>
-                    <div><span>शिल्लक बाकी (Remaining Balance)</span><strong className="orange-text" style={{ color: '#d97706' }}>₹{record.outstandingAmount.toLocaleString('en-IN')}</strong></div>
+                    <div><span>शिल्लक बाकी (Remaining Balance)</span><strong className={(record.totalPayable && record.paidAmount >= record.totalPayable) || record.outstandingAmount <= 0 ? 'green-text' : 'orange-text'} style={{ color: (record.totalPayable && record.paidAmount >= record.totalPayable) || record.outstandingAmount <= 0 ? '#059669' : '#d97706' }}>₹{((record.totalPayable && record.paidAmount >= record.totalPayable) || record.outstandingAmount <= 0 ? 0 : record.outstandingAmount).toLocaleString('en-IN')}</strong></div>
                     <div><span>हप्ता (Installment)</span><strong>₹{record.installmentAmount.toLocaleString('en-IN')} /{record.repaymentFrequency ? record.repaymentFrequency.toLowerCase() : 'instalment'}</strong></div>
                     <div><span>Net disbursement</span><strong>₹{(record.netDisbursement ?? record.principal - charges).toLocaleString('en-IN')}</strong></div>
-                    <div><span>Pending installments</span><strong>{pending}</strong></div>
+                    <div><span>Pending installments</span><strong>{(record.totalPayable && record.paidAmount >= record.totalPayable) || record.outstandingAmount <= 0 ? 0 : pending}</strong></div>
                     <div><span>Total payable</span><strong>₹{(record.totalPayable ?? record.principal).toLocaleString('en-IN')}</strong></div>
                     <div><span>Flat interest total</span><strong>₹{(record.flatInterestTotal ?? 0).toLocaleString('en-IN')}</strong></div>
                     <div><span>Interest method</span><strong>{record.interestMethod ?? 'Reducing balance'}</strong></div>
                     <div><span>Repayment frequency</span><strong>{record.repaymentFrequency ?? 'Monthly'}</strong></div>
                     <div><span>Branch</span><strong>{record.branchName ?? 'Not captured'}</strong></div>
-                    <div><span>Next due date</span><strong>{record.nextDueDate ?? record.firstDueDate ?? 'Not scheduled'}</strong></div>
+                    <div><span>Next due date</span><strong>{(record.totalPayable && record.paidAmount >= record.totalPayable) || record.outstandingAmount <= 0 ? 'Fully paid' : (record.nextDueDate ?? record.firstDueDate ?? 'Not scheduled')}</strong></div>
                     <div><span>Disbursed on</span><strong>{record.loanDate}</strong></div>
-                    <div><span>Closure</span><strong>{record.closedOn ? `${record.closedOn} · ${record.closureType ?? 'Closed'}` : 'Open account'}</strong></div>
+                    <div><span>Closure</span><strong>{record.closedOn ? `${record.closedOn} · ${record.closureType ?? 'Closed'}` : ((record.totalPayable && record.paidAmount >= record.totalPayable) || record.outstandingAmount <= 0 ? 'Settled · Closed' : 'Open account')}</strong></div>
                 </div>
                 <section className="customer-subsection"><div className="customer-section-heading"><div><h3>Pricing, controls and disbursement</h3><p>Terms persisted with the loan contract and schedule.</p></div></div><div className="customer-detail-grid loan-detail-grid"><div><span>Product / purpose</span><strong>{record.productCode ?? 'Not configured'} · {record.purpose || 'Not captured'}</strong></div><div><span>Fees and charges</span><strong>₹{charges.toLocaleString('en-IN')}</strong></div><div><span>Processing / documentation</span><strong>₹{(record.processingFee ?? 0).toLocaleString('en-IN')} · ₹{(record.documentationFee ?? 0).toLocaleString('en-IN')}</strong></div><div><span>Insurance / other charges</span><strong>₹{(record.insuranceFee ?? 0).toLocaleString('en-IN')} · ₹{(record.otherCharges ?? 0).toLocaleString('en-IN')}</strong></div><div><span>First due date</span><strong>{record.firstDueDate ?? record.nextDueDate ?? record.loanDate}</strong></div><div><span>Grace / moratorium</span><strong>{record.gracePeriodDays ?? 0} days · {record.moratoriumMonths ?? 0} months</strong></div><div><span>Late fee / penal interest</span><strong>₹{(record.lateFee ?? 0).toLocaleString('en-IN')} · {record.penalInterestRate ?? 0}%</strong></div><div><span>Disbursement</span><strong>{record.disbursementMethod ?? 'Bank transfer'}{record.disbursementReference ? ` · ${record.disbursementReference}` : ''}</strong></div></div></section>
                 <section className="customer-subsection"><div className="customer-section-heading"><div><h3>Borrower and security</h3><p>Underwriting evidence, guarantor details and collateral custody fields.</p></div></div><div className="customer-detail-grid loan-detail-grid"><div><span>Income source</span><strong>{record.incomeSource || 'Not captured'}{record.monthlyIncome ? ` · ₹${record.monthlyIncome.toLocaleString('en-IN')} / month` : ''}</strong></div><div><span>Guarantor</span><strong>{record.guarantorName || 'Not captured'}{record.guarantorPhone ? ` · ${record.guarantorPhone}` : ''}</strong></div><div><span>Collateral</span><strong>{record.collateralDescription || 'Not captured'}</strong></div><div><span>Collateral value / LTV</span><strong>{record.collateralValue ? `₹${record.collateralValue.toLocaleString('en-IN')}` : 'Not captured'} · {record.collateralLtv ?? 0}%</strong></div></div></section>
@@ -1761,8 +1765,8 @@ export function LoanDetail({
                     {canApproveStage && roleCanApprove && <button className="secondary-button" onClick={() => setApprovalOpen(true)}>Approve</button>}
                     {canDisburseStage && roleCanWriteLoan && <button className="secondary-button" onClick={() => setDisburseOpen(true)}>Disburse</button>}
                     {record.loanId && isOpenLoan && roleCanComplete && <button className="secondary-button" onClick={() => setRescheduleOpen(true)}>Reschedule</button>}
-                    {record.outstandingAmount === 0 && roleCanComplete && <button className="secondary-button" onClick={() => setLifecycleDialog('Settled')}>Settle</button>}
-                    {record.outstandingAmount > 0 && roleCanComplete && <button className="secondary-button" onClick={() => setLifecycleDialog('Written off')}>Write off</button>}
+                    {(record.outstandingAmount === 0 || (record.totalPayable && record.paidAmount >= record.totalPayable)) && isOpenLoan && roleCanComplete && <button className="secondary-button" onClick={() => setLifecycleDialog('Settled')}>Settle</button>}
+                    {record.outstandingAmount > 0 && !(record.totalPayable && record.paidAmount >= record.totalPayable) && isOpenLoan && roleCanComplete && <button className="secondary-button" onClick={() => setLifecycleDialog('Written off')}>Write off</button>}
                     {record.loanId && roleCanComplete && onDeleteLoan && (
                         <button className="secondary-button" style={{ color: '#dc2626', borderColor: '#fca5a5' }} onClick={onDeleteLoan} title="Permanently delete duplicate or mistaken loan account">
                             <Trash2 size={15} /> Delete loan
@@ -2143,8 +2147,10 @@ export function LoansPage() {
             <span className="table-sub">{paidCount} paid instalments</span>
         </td>
         <td>
-            <strong className="loan-outstanding-amount" style={{ color: '#d97706' }}>₹{row.outstandingAmount.toLocaleString('en-IN')}</strong>
-            <span className="table-sub">{pendingCount} pending</span>
+            <strong className="loan-outstanding-amount" style={{ color: (row.totalPayable && row.paidAmount >= row.totalPayable) || row.outstandingAmount <= 0 ? '#059669' : '#d97706' }}>
+                ₹{((row.totalPayable && row.paidAmount >= row.totalPayable) || row.outstandingAmount <= 0 ? 0 : row.outstandingAmount).toLocaleString('en-IN')}
+            </strong>
+            <span className="table-sub">{(row.totalPayable && row.paidAmount >= row.totalPayable) || row.outstandingAmount <= 0 ? '0 pending · Settled' : `${pendingCount} pending`}</span>
         </td>
         <td>
             <strong className="table-amount">
