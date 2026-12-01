@@ -91,8 +91,8 @@ export const rolePermissions: Record<StaffRole, Permission[]> = {
     ],
     cashier: [
         'customers.read', 'customers.write', 'deposits.read', 'deposits.write',
-        'loans.read', 'loans.write',
-        'withdrawals.read', 'withdrawals.create',
+        'loans.read', 'loans.write', 'loans.approve',
+        'withdrawals.read', 'withdrawals.create', 'withdrawals.approve',
         'collections.read', 'collections.write',
         'reconciliation.read', 'reconciliation.write',
         'reports.read', 'agents.read',
