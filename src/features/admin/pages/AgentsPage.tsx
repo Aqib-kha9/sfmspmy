@@ -6,7 +6,7 @@ import { CalendarDays, CheckCircle2, ChevronRight, Download, Filter, Loader2, Se
 import { customerRepository } from '../../customers/services/customerApiRepository';
 import { agentsRepository } from '../services/operations/agentsApiRepository';
 import { staffRepository, type StaffRecord } from '../services/operations/staffApiRepository';
-import { messageFor } from '../services/operations/helpers';
+import { exportTableCsv, messageFor } from '../services/operations/helpers';
 import { type Status, StatusPill, SummaryStrip } from '../components/adminShared';
 import { type CustomerRecord, toCustomerRecord } from './CustomersPage';
 import { Req, Opt, FormLegend } from '../../../components/ui/FieldIndicators';
@@ -262,7 +262,49 @@ export function ScopedAgentsPage() {
             /* Assigned-customer summary stays empty when the lookup fails. */
         }
     };
-    return <div className="admin-page"><div className="page-heading"><div><div className="eyebrow">OPERATIONS / COLLECTION AGENTS</div><h1>Collection Agents</h1><p>Manage agent identity, controlled mobile access, customer assignments and collection performance.</p></div>{canWrite && <button className="primary-button" onClick={() => setModal('add')}><UserPlus size={16} /> Add collection agent</button>}</div><SummaryStrip items={[{ label: 'Active agents', value: String(agentRows.filter((agent) => agent.status === 'Active').length), tone: 'green' }, { label: 'On route today', value: String(agentRows.filter((agent) => agent.status === 'Active' && agent.assignedCustomerIds.length > 0).length) }, { label: 'Pending sync', value: String(agentRows.filter((agent) => agent.syncStatus !== 'Synced').length), tone: 'orange' }, { label: 'Pending collections', value: `₹${agentRows.reduce((total, agent) => total + agent.pendingAmount, 0).toLocaleString('en-IN')}`, tone: 'red' }]} /><section className="panel table-panel"><div className="filter-bar"><div className="filter-search"><Search size={16} /><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search agent, employee code, route or sync status..." aria-label="Search collection agents" /></div><select className="filter-button customer-status-filter" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as 'All' | Status); setPage(1); }} aria-label="Filter agents by status"><option value="All">All statuses</option><option value="Active">Active</option><option value="Inactive">Inactive</option><option value="Review">Needs review</option><option value="Pending">Pending approval</option></select><select className="filter-button customer-status-filter" value={accessFilter} onChange={(event) => { setAccessFilter(event.target.value as typeof accessFilter); setPage(1); }} aria-label="Filter agents by mobile access"><option value="All">All access states</option><option>Enabled</option><option>Locked</option><option>Pending invitation</option></select><button className="filter-button" onClick={() => notify('Daily collection date range is ready for local agent data.')}><CalendarDays size={15} /> Daily collections</button><button className="filter-button" onClick={() => { setAccessFilter('Pending invitation'); setPage(1); notify('Showing agents with pending mobile access.'); }}><SlidersHorizontal size={15} /> Filters</button><button className="icon-button export-button" onClick={() => notify(`${filteredRows.length} agent records prepared for export.`)} aria-label="Export agent data"><Download size={16} /></button></div><div className="data-table-wrap"><table className="data-table agent-table"><thead><tr><th>Agent</th><th>Role / Route</th><th>Assigned customers</th><th>Today's collection</th><th>Pending</th><th>Access / Sync</th><th>Status</th><th aria-label="Actions" /></tr></thead><tbody>{visibleRows.map((agent) => <tr key={agent.id}><td><strong>{agent.name}</strong><span>{agent.id} · {agent.employeeCode}</span><small>{agent.phone}</small></td><td><strong>{agent.role}</strong><span>{agent.route}</span></td><td><strong>{agent.assignedCustomerIds.length}</strong><span>{agent.transactionCount} transactions today</span></td><td className="collection-amount">₹{agent.todayCollected.toLocaleString('en-IN')}</td><td className="orange-text">₹{agent.pendingAmount.toLocaleString('en-IN')}</td><td><span className="agent-access-state">{agent.accessStatus}</span><small>{agent.syncStatus}</small></td><td><StatusPill status={agent.status} /></td><td><button className="row-action" onClick={() => openDetail(agent)} aria-label={`Open ${agent.name}`}><ChevronRight size={16} /></button></td></tr>)}</tbody></table>{!visibleRows.length && <div className="empty-state"><strong>No agents match these filters</strong><span>Adjust search or access filters to view more records.</span></div>}</div><Pagination page={page} pageSize={pageSize} totalItems={filteredRows.length} itemName="agents" setPage={setPage} />
+    const exportCsv = () => {
+        const headers = [
+            'Agent ID',
+            'Employee code',
+            'Name',
+            'Phone',
+            'Email',
+            'Role',
+            'Route',
+            'Assigned customers',
+            'Today collection',
+            'Pending amount',
+            'Transactions today',
+            'Access status',
+            'Sync status',
+            'Last sync',
+            'Status',
+            'Joined on',
+            'Branch',
+        ];
+        const rows = filteredRows.map((agent) => [
+            agent.id,
+            agent.employeeCode,
+            agent.name,
+            agent.phone,
+            agent.email,
+            agent.role,
+            agent.route,
+            agent.assignedCustomerIds.length,
+            agent.todayCollected,
+            agent.pendingAmount,
+            agent.transactionCount,
+            agent.accessStatus,
+            agent.syncStatus,
+            agent.lastSync,
+            agent.status,
+            agent.joinedOn,
+            agent.branch ?? '',
+        ]);
+        exportTableCsv(`collection-agents-${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
+        notify(`${filteredRows.length} agent records exported.`);
+    };
+    return <div className="admin-page"><div className="page-heading"><div><div className="eyebrow">OPERATIONS / COLLECTION AGENTS</div><h1>Collection Agents</h1><p>Manage agent identity, controlled mobile access, customer assignments and collection performance.</p></div>{canWrite && <button className="primary-button" onClick={() => setModal('add')}><UserPlus size={16} /> Add collection agent</button>}</div><SummaryStrip items={[{ label: 'Active agents', value: String(agentRows.filter((agent) => agent.status === 'Active').length), tone: 'green' }, { label: 'On route today', value: String(agentRows.filter((agent) => agent.status === 'Active' && agent.assignedCustomerIds.length > 0).length) }, { label: 'Pending sync', value: String(agentRows.filter((agent) => agent.syncStatus !== 'Synced').length), tone: 'orange' }, { label: 'Pending collections', value: `₹${agentRows.reduce((total, agent) => total + agent.pendingAmount, 0).toLocaleString('en-IN')}`, tone: 'red' }]} /><section className="panel table-panel"><div className="filter-bar"><div className="filter-search"><Search size={16} /><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search agent, employee code, route or sync status..." aria-label="Search collection agents" /></div><select className="filter-button customer-status-filter" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as 'All' | Status); setPage(1); }} aria-label="Filter agents by status"><option value="All">All statuses</option><option value="Active">Active</option><option value="Inactive">Inactive</option><option value="Review">Needs review</option><option value="Pending">Pending approval</option></select><select className="filter-button customer-status-filter" value={accessFilter} onChange={(event) => { setAccessFilter(event.target.value as typeof accessFilter); setPage(1); }} aria-label="Filter agents by mobile access"><option value="All">All access states</option><option>Enabled</option><option>Locked</option><option>Pending invitation</option></select><button className="filter-button" onClick={() => notify('Daily collection date range is ready for local agent data.')}><CalendarDays size={15} /> Daily collections</button><button className="filter-button" onClick={() => { setAccessFilter('Pending invitation'); setPage(1); notify('Showing agents with pending mobile access.'); }}><SlidersHorizontal size={15} /> Filters</button><button className="icon-button export-button" onClick={exportCsv} aria-label="Export agent data" title="Export agents (CSV)"><Download size={16} /></button></div><div className="data-table-wrap"><table className="data-table agent-table"><thead><tr><th>Agent</th><th>Role / Route</th><th>Assigned customers</th><th>Today's collection</th><th>Pending</th><th>Access / Sync</th><th>Status</th><th aria-label="Actions" /></tr></thead><tbody>{visibleRows.map((agent) => <tr key={agent.id}><td><strong>{agent.name}</strong><span>{agent.id} · {agent.employeeCode}</span><small>{agent.phone}</small></td><td><strong>{agent.role}</strong><span>{agent.route}</span></td><td><strong>{agent.assignedCustomerIds.length}</strong><span>{agent.transactionCount} transactions today</span></td><td className="collection-amount">₹{agent.todayCollected.toLocaleString('en-IN')}</td><td className="orange-text">₹{agent.pendingAmount.toLocaleString('en-IN')}</td><td><span className="agent-access-state">{agent.accessStatus}</span><small>{agent.syncStatus}</small></td><td><StatusPill status={agent.status} /></td><td><button className="row-action" onClick={() => openDetail(agent)} aria-label={`Open ${agent.name}`}><ChevronRight size={16} /></button></td></tr>)}</tbody></table>{!visibleRows.length && <div className="empty-state"><strong>No agents match these filters</strong><span>Adjust search or access filters to view more records.</span></div>}</div><Pagination page={page} pageSize={pageSize} totalItems={filteredRows.length} itemName="agents" setPage={setPage} />
 </section>{toast && <div className="admin-toast"><CheckCircle2 size={16} />{toast}</div>}{modal === 'add' && <AgentModal mode="add" onClose={close} onSave={saveAgent} />}{modal === 'edit' && selected && <AgentModal mode="edit" record={selected} onClose={close} onSave={saveAgent} />}{modal === 'detail' && selected && <AgentDetail agent={selected} onClose={close} onEdit={canWrite ? () => setModal('edit') : undefined} onToggle={canWrite ? () => toggleAgent(selected) : undefined} onToast={notify} />}</div>;
 }
 

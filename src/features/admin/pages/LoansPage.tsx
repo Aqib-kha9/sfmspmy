@@ -10,7 +10,7 @@ import type { AllocationEvent, ApproveLoanInput, LoanPaymentMethod, RescheduleLo
 import { customerRepository } from '../../customers/services/customerApiRepository';
 import type { Customer as ApiCustomer } from '../../customers/types/customer.types';
 import type { CustomerOption } from '../../customers/services/customerRepository';
-import { messageFor } from '../services/operations/helpers';
+import { exportTableCsv, messageFor } from '../services/operations/helpers';
 import { Modal } from '../../../components/overlays/Modal';
 import { Req, Opt, FormLegend } from '../../../components/ui/FieldIndicators';
 import { formatCurrency } from '../../../lib/formatters/formatters';
@@ -2118,6 +2118,66 @@ export function LoansPage() {
             notify(messageFor(failure, 'Unable to delete loan account.'));
         }
     };
+    const exportCsv = () => {
+        const headers = [
+            'Loan / Application ID',
+            'Customer',
+            'Customer ID',
+            'Phone',
+            'Loan type',
+            'Product code',
+            'Principal',
+            'Total payable',
+            'Collected',
+            'Remaining balance',
+            'Installment amount',
+            'Frequency',
+            'Interest rate (%)',
+            'Tenure (months)',
+            'Paid instalments',
+            'Pending instalments',
+            'Total instalments',
+            'Loan date',
+            'Next due date',
+            'Status',
+            'Lifecycle',
+            'Branch',
+        ];
+        const rows = filteredRows.map((row) => {
+            const paidCount = row.paidInstalments ?? row.installments.filter((item) => item.status === 'Paid').length;
+            const pendingCount = row.pendingInstalments ?? row.installments.filter((item) => item.status !== 'Paid').length;
+            const totalCount = row.totalInstalments ?? row.installments.length;
+            const remainingBalance = (row.totalPayable && row.paidAmount >= row.totalPayable) || row.outstandingAmount <= 0
+                ? 0
+                : row.outstandingAmount;
+            return [
+                row.id,
+                row.customerName,
+                row.customerId,
+                row.customerPhone,
+                row.loanType,
+                row.productCode ?? '',
+                row.principal,
+                row.totalPayable ?? row.principal,
+                row.paidAmount,
+                remainingBalance,
+                row.installmentAmount,
+                row.repaymentFrequency ?? '',
+                row.interestRate,
+                row.tenureMonths,
+                paidCount,
+                pendingCount,
+                totalCount,
+                row.loanDate,
+                row.nextDueDate ?? row.firstDueDate ?? '',
+                row.status,
+                row.lifecycle,
+                row.branchName ?? '',
+            ];
+        });
+        exportTableCsv(`loan-accounts-${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
+        notify(`${filteredRows.length} loan account records exported.`);
+    };
     const openDetail = (record: LoanRecord) => {
         setSelected(record);
         setModal('detail');
@@ -2127,7 +2187,7 @@ export function LoansPage() {
                 .catch((reason) => { notify(messageFor(reason, 'Unable to load the loan ledger.')); });
         }
     };
-    return <div className="admin-page"><div className="page-heading"><div><div className="eyebrow">OPERATIONS / LOANS</div><h1>Loans</h1><p>Manage loan accounts, repayment schedules, collections and customer history.</p></div><button className="primary-button" onClick={() => setModal('account')}><Plus size={16} /> Create loan account</button></div><SummaryStrip items={[{ label: 'Active loans', value: String(loanRows.filter((row) => row.status === 'Active').length), tone: 'green' }, { label: 'Outstanding amount', value: `₹${(outstanding / 100000).toFixed(2)}L` }, { label: 'Due amount', value: `₹${dueAmount.toLocaleString('en-IN')}`, tone: 'orange' }, { label: 'Overdue accounts', value: String(loanRows.filter((row) => row.status === 'Overdue').length), tone: 'red' }]} /><section className="panel table-panel"><div className="filter-bar"><div className="filter-search"><Search size={16} /><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search loan, customer, agent or reference..." aria-label="Search loans" /></div><div role="tablist" aria-label="Loan scheme tabs" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '0 0 4px' }}>{(['All', 'Daily Loan', 'Weekly Loan', 'Personal Loan', 'Business Loan', 'Mortgage Loan', 'Gold Loan', 'SHG Loan', 'Other Loan'] as const).map((tab) => <button key={tab} type="button" role="tab" aria-selected={loanTypeFilter === tab} onClick={() => { setLoanTypeFilter(tab); setPage(1); }} style={{ padding: '6px 12px', borderRadius: 999, border: '1px solid var(--border, #d7dbe0)', background: loanTypeFilter === tab ? 'var(--primary, #1f6feb)' : 'transparent', color: loanTypeFilter === tab ? '#fff' : 'inherit', cursor: 'pointer', fontSize: 13 }}>{tab === 'All' ? 'All loans' : tab.replace(' Loan', '')}{tab !== 'All' ? ` (${loanRows.filter((row) => row.loanType === tab).length})` : ''}</button>)}</div><select className="filter-button customer-status-filter" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }} aria-label="Filter loans by status"><option value="Active & Pipeline">Active &amp; Pipeline</option><option value="All">All statuses (incl. Inactive)</option><option value="Active">Active</option><option value="Pending">Pending</option><option value="Overdue">Overdue</option><option value="Completed">Completed</option><option value="Review">Review</option><option value="Inactive">Inactive / Cancelled</option></select><button className="filter-button" onClick={() => notify('Loan due-date range selector is ready for local data.')}><CalendarDays size={15} /> Due range</button><button className="filter-button" onClick={() => { setStatusFilter('Overdue'); setPage(1); notify('Showing overdue loan accounts.'); }}><SlidersHorizontal size={15} /> Filters</button><button className="icon-button export-button" onClick={() => notify(`${filteredRows.length} loan account records prepared for export.`)} aria-label="Export loans"><Download size={16} /></button></div><div className="data-table-wrap"><table className="data-table"><thead><tr><th>Loan account (कर्ज खाते)</th><th>Disbursed (दिलेले मुद्दल)</th><th>Collected (जमा रक्कम)</th><th>Remaining (शिल्लक बाकी)</th><th>Installment (हप्ता)</th><th>Schedule</th><th>Status</th><th /></tr></thead><tbody>{loading ? <tr><td className="empty-state" colSpan={8} style={{ padding: '40px', textAlign: 'center', color: '#888' }}><Loader2 size={24} className="spin" style={{ margin: '0 auto 10px', display: 'block', opacity: 0.5 }} /> Loading loan accounts...</td></tr> : visibleRows.length ? visibleRows.map((row) => {
+    return <div className="admin-page"><div className="page-heading"><div><div className="eyebrow">OPERATIONS / LOANS</div><h1>Loans</h1><p>Manage loan accounts, repayment schedules, collections and customer history.</p></div><button className="primary-button" onClick={() => setModal('account')}><Plus size={16} /> Create loan account</button></div><SummaryStrip items={[{ label: 'Active loans', value: String(loanRows.filter((row) => row.status === 'Active').length), tone: 'green' }, { label: 'Outstanding amount', value: `₹${(outstanding / 100000).toFixed(2)}L` }, { label: 'Due amount', value: `₹${dueAmount.toLocaleString('en-IN')}`, tone: 'orange' }, { label: 'Overdue accounts', value: String(loanRows.filter((row) => row.status === 'Overdue').length), tone: 'red' }]} /><section className="panel table-panel"><div className="filter-bar"><div className="filter-search"><Search size={16} /><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search loan, customer, agent or reference..." aria-label="Search loans" /></div><div role="tablist" aria-label="Loan scheme tabs" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '0 0 4px' }}>{(['All', 'Daily Loan', 'Weekly Loan', 'Personal Loan', 'Business Loan', 'Mortgage Loan', 'Gold Loan', 'SHG Loan', 'Other Loan'] as const).map((tab) => <button key={tab} type="button" role="tab" aria-selected={loanTypeFilter === tab} onClick={() => { setLoanTypeFilter(tab); setPage(1); }} style={{ padding: '6px 12px', borderRadius: 999, border: '1px solid var(--border, #d7dbe0)', background: loanTypeFilter === tab ? 'var(--primary, #1f6feb)' : 'transparent', color: loanTypeFilter === tab ? '#fff' : 'inherit', cursor: 'pointer', fontSize: 13 }}>{tab === 'All' ? 'All loans' : tab.replace(' Loan', '')}{tab !== 'All' ? ` (${loanRows.filter((row) => row.loanType === tab).length})` : ''}</button>)}</div><select className="filter-button customer-status-filter" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }} aria-label="Filter loans by status"><option value="Active & Pipeline">Active &amp; Pipeline</option><option value="All">All statuses (incl. Inactive)</option><option value="Active">Active</option><option value="Pending">Pending</option><option value="Overdue">Overdue</option><option value="Completed">Completed</option><option value="Review">Review</option><option value="Inactive">Inactive / Cancelled</option></select><button className="filter-button" onClick={() => notify('Loan due-date range selector is ready for local data.')}><CalendarDays size={15} /> Due range</button><button className="filter-button" onClick={() => { setStatusFilter('Overdue'); setPage(1); notify('Showing overdue loan accounts.'); }}><SlidersHorizontal size={15} /> Filters</button><button className="icon-button export-button" onClick={exportCsv} aria-label="Export loans" title="Export loans (CSV)"><Download size={16} /></button></div><div className="data-table-wrap"><table className="data-table"><thead><tr><th>Loan account (कर्ज खाते)</th><th>Disbursed (दिलेले मुद्दल)</th><th>Collected (जमा रक्कम)</th><th>Remaining (शिल्लक बाकी)</th><th>Installment (हप्ता)</th><th>Schedule</th><th>Status</th><th /></tr></thead><tbody>{loading ? <tr><td className="empty-state" colSpan={8} style={{ padding: '40px', textAlign: 'center', color: '#888' }}><Loader2 size={24} className="spin" style={{ margin: '0 auto 10px', display: 'block', opacity: 0.5 }} /> Loading loan accounts...</td></tr> : visibleRows.length ? visibleRows.map((row) => {
         const paidCount = row.paidInstalments ?? row.installments.filter((item) => item.status === 'Paid').length;
         const pendingCount = row.pendingInstalments ?? row.installments.filter((item) => item.status !== 'Paid').length;
         const totalCount = row.totalInstalments ?? row.installments.length;

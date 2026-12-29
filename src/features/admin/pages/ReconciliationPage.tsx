@@ -4,7 +4,7 @@ import { Pagination } from '../../../components/ui/Pagination';
 import { FormEvent, useEffect, useState } from 'react';
 import { CheckCircle2, ChevronRight, CircleAlert, Download, FileCheck2, Filter, Loader2, Search } from 'lucide-react';
 import { reconciliationRepository } from '../services/operations/reconciliationApiRepository';
-import { messageFor } from '../services/operations/helpers';
+import { exportTableCsv, messageFor } from '../services/operations/helpers';
 import { type Status, StatusPill, SummaryStrip } from '../components/adminShared';
 import { Req, Opt, FormLegend } from '../../../components/ui/FieldIndicators';
 
@@ -118,6 +118,42 @@ export function ScopedReconciliationPage() {
     const openDetail = (record: ReconciliationRecord) => { setSelected(record); setModal('detail'); };
     const startReconciliation = () => { setDateFilter(''); setStatusFilter('All'); setPage(1); notify('Reconciliation workspace opened for all pending daily submissions.'); };
     const saveDecision = async (status: ReconciliationRecord['status'], note: string, _metadata: ReconciliationInput) => { if (!selected) return; try { if (status === 'Completed' || status === 'Matched') { await reconciliationRepository.lock(selected.id, { reason: note }); } else if (status === 'Pending') { await reconciliationRepository.reopen(selected.id, { reopenReason: note }); } else { await reconciliationRepository.escalate(selected.id, { note }); } const refreshed = await reconciliationRepository.list({ date: dateFilter }); setRows(refreshed); close(); notify(`Reconciliation ${selected.id} updated.`); } catch (reason) { notify(messageFor(reason, 'Unable to update reconciliation.')); } };
-    return <div className="admin-page"><div className="page-heading"><div><div className="eyebrow">OPERATIONS / CASH CONTROL</div><h1>Daily Reconciliation</h1><p>Verify agent cash submissions against recorded collections and resolve exceptions. Cash handover closes before 4:00 PM and daily submission before 5:00 PM.</p></div><button className="primary-button" onClick={startReconciliation}><FileCheck2 size={16} /> Start reconciliation</button></div><SummaryStrip items={[{ label: 'Awaiting verification', value: String(pending.length), tone: 'orange' }, { label: 'Submitted today', value: `₹${submitted.toLocaleString('en-IN')}` }, { label: 'Matched amount', value: `₹${matched.toLocaleString('en-IN')}`, tone: 'green' }, { label: 'Variance', value: `₹${variance.toLocaleString('en-IN')}`, tone: variance ? 'red' : 'green' }]} /><section className="panel table-panel"><div className="filter-bar"><div className="filter-search"><Search size={16} /><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search agent, reconciliation ID, route or reference..." aria-label="Search reconciliations" /></div><input className="recon-date-filter" type="date" value={dateFilter} onChange={(event) => { setDateFilter(event.target.value); setPage(1); }} aria-label="Filter by reconciliation date" /><select className="filter-button customer-status-filter" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as typeof statusFilter); setPage(1); }} aria-label="Filter reconciliations by status"><option value="All">All statuses</option><option value="Pending">Pending</option><option value="Review">Review</option><option value="Matched">Matched</option><option value="Completed">Completed</option></select><button className="icon-button export-button" onClick={() => notify('Reconciliation register export prepared locally.')} aria-label="Export reconciliation register"><Download size={16} /></button></div>{visibleRows.length ? <div className="data-table-wrap"><table className="data-table reconciliation-table"><thead><tr><th>Agent / route</th><th>Reconciliation</th><th>Recorded</th><th>Submitted</th><th>Variance</th><th>Status</th><th /></tr></thead><tbody>{visibleRows.map((row) => { const rowVariance = row.collectedAmount - row.submittedAmount; return <tr key={row.id}><td><strong>{row.agent}</strong><span>{row.agentId} · {row.route}</span></td><td><strong>{row.id}</strong><span>{row.reconciliationDate} · {row.submissionReference}</span></td><td><strong>₹{row.collectedAmount.toLocaleString('en-IN')}</strong><small>{row.cashAmount.toLocaleString('en-IN')} cash · {row.digitalAmount.toLocaleString('en-IN')} digital</small></td><td><strong>₹{row.submittedAmount.toLocaleString('en-IN')}</strong><span>{row.submittedOn.replace('T', ' · ')}</span></td><td><strong className={rowVariance ? 'orange-text' : 'green-text'}>₹{Math.abs(rowVariance).toLocaleString('en-IN')}</strong><span>{rowVariance > 0 ? 'Short submitted' : rowVariance < 0 ? 'Over submitted' : 'Balanced'}</span></td><td><StatusPill status={row.status} /></td><td><button className="row-action" onClick={() => openDetail(row)} aria-label={`Open reconciliation ${row.id}`}><ChevronRight size={16} /></button></td></tr>; })}</tbody></table></div> : <div className="empty-state"><strong>No reconciliation records found</strong><span>Adjust the date, status or search filters to view another daily close.</span></div>}<Pagination page={page} pageSize={pageSize} totalItems={filteredRows.length} itemName="reconciliations" setPage={setPage} />
+    const exportCsv = () => {
+        const headers = [
+            'Reconciliation ID',
+            'Agent',
+            'Agent ID',
+            'Route',
+            'Reconciliation date',
+            'Recorded total',
+            'Cash amount',
+            'Digital amount',
+            'Submitted amount',
+            'Variance',
+            'Submission reference',
+            'Submitted on',
+            'Status',
+            'Remarks',
+        ];
+        const rows = filteredRows.map((row) => [
+            row.id,
+            row.agent,
+            row.agentId,
+            row.route,
+            row.reconciliationDate,
+            row.collectedAmount,
+            row.cashAmount,
+            row.digitalAmount,
+            row.submittedAmount,
+            row.collectedAmount - row.submittedAmount,
+            row.submissionReference,
+            row.submittedOn,
+            row.status,
+            row.remarks,
+        ]);
+        exportTableCsv(`reconciliation-${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
+        notify(`${filteredRows.length} reconciliation records exported.`);
+    };
+    return <div className="admin-page"><div className="page-heading"><div><div className="eyebrow">OPERATIONS / CASH CONTROL</div><h1>Daily Reconciliation</h1><p>Verify agent cash submissions against recorded collections and resolve exceptions. Cash handover closes before 4:00 PM and daily submission before 5:00 PM.</p></div><button className="primary-button" onClick={startReconciliation}><FileCheck2 size={16} /> Start reconciliation</button></div><SummaryStrip items={[{ label: 'Awaiting verification', value: String(pending.length), tone: 'orange' }, { label: 'Submitted today', value: `₹${submitted.toLocaleString('en-IN')}` }, { label: 'Matched amount', value: `₹${matched.toLocaleString('en-IN')}`, tone: 'green' }, { label: 'Variance', value: `₹${variance.toLocaleString('en-IN')}`, tone: variance ? 'red' : 'green' }]} /><section className="panel table-panel"><div className="filter-bar"><div className="filter-search"><Search size={16} /><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search agent, reconciliation ID, route or reference..." aria-label="Search reconciliations" /></div><input className="recon-date-filter" type="date" value={dateFilter} onChange={(event) => { setDateFilter(event.target.value); setPage(1); }} aria-label="Filter by reconciliation date" /><select className="filter-button customer-status-filter" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as typeof statusFilter); setPage(1); }} aria-label="Filter reconciliations by status"><option value="All">All statuses</option><option value="Pending">Pending</option><option value="Review">Review</option><option value="Matched">Matched</option><option value="Completed">Completed</option></select><button className="icon-button export-button" onClick={exportCsv} aria-label="Export reconciliation register" title="Export reconciliation (CSV)"><Download size={16} /></button></div>{visibleRows.length ? <div className="data-table-wrap"><table className="data-table reconciliation-table"><thead><tr><th>Agent / route</th><th>Reconciliation</th><th>Recorded</th><th>Submitted</th><th>Variance</th><th>Status</th><th /></tr></thead><tbody>{visibleRows.map((row) => { const rowVariance = row.collectedAmount - row.submittedAmount; return <tr key={row.id}><td><strong>{row.agent}</strong><span>{row.agentId} · {row.route}</span></td><td><strong>{row.id}</strong><span>{row.reconciliationDate} · {row.submissionReference}</span></td><td><strong>₹{row.collectedAmount.toLocaleString('en-IN')}</strong><small>{row.cashAmount.toLocaleString('en-IN')} cash · {row.digitalAmount.toLocaleString('en-IN')} digital</small></td><td><strong>₹{row.submittedAmount.toLocaleString('en-IN')}</strong><span>{row.submittedOn.replace('T', ' · ')}</span></td><td><strong className={rowVariance ? 'orange-text' : 'green-text'}>₹{Math.abs(rowVariance).toLocaleString('en-IN')}</strong><span>{rowVariance > 0 ? 'Short submitted' : rowVariance < 0 ? 'Over submitted' : 'Balanced'}</span></td><td><StatusPill status={row.status} /></td><td><button className="row-action" onClick={() => openDetail(row)} aria-label={`Open reconciliation ${row.id}`}><ChevronRight size={16} /></button></td></tr>; })}</tbody></table></div> : <div className="empty-state"><strong>No reconciliation records found</strong><span>Adjust the date, status or search filters to view another daily close.</span></div>}<Pagination page={page} pageSize={pageSize} totalItems={filteredRows.length} itemName="reconciliations" setPage={setPage} />
 </section>{selected && modal === 'detail' && <ReconciliationDetail record={selected} onClose={close} onReview={() => setModal('review')} onToast={notify} />}{selected && modal === 'review' && <ReconciliationReviewModal record={selected} onClose={close} onSave={saveDecision} />}{toast && <div className="toast"><CheckCircle2 size={16} />{toast}</div>}</div>;
 }

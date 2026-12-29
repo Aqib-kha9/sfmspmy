@@ -60,6 +60,33 @@ export async function downloadBinary(path: string, filename: string): Promise<vo
     URL.revokeObjectURL(url);
 }
 
+/**
+ * Builds a UTF-8 CSV (with BOM for Excel compatibility) from headers + rows
+ * and triggers an immediate browser download without leaving the page.
+ */
+export function exportTableCsv(
+    filename: string,
+    headers: readonly string[],
+    rows: ReadonlyArray<ReadonlyArray<string | number | null | undefined>>,
+): void {
+    const escapeCell = (value: string | number | null | undefined): string =>
+        `"${String(value ?? '').replace(/"/g, '""')}"`;
+    const lines = [
+        headers.map(escapeCell).join(','),
+        ...rows.map((row) => row.map(escapeCell).join(',')),
+    ];
+    const csv = `\uFEFF${lines.join('\r\n')}`;
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = filename;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+}
+
 /** Formats an ISO timestamp as "DD Mon YYYY · HH:MM AM" for list rows. */
 export function formatTimestamp(iso: string | null | undefined, fallback = 'Not recorded'): string {
     if (!iso) return fallback;

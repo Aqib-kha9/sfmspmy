@@ -10,7 +10,7 @@ import type { RDInput as RdRepoInput, RDCollectionInput as RdRepoCollectionInput
 import { customerRepository } from '../../customers/services/customerApiRepository';
 import type { Customer as ApiCustomer } from '../../customers/types/customer.types';
 import type { CustomerOption } from '../../customers/services/customerRepository';
-import { messageFor } from '../services/operations/helpers';
+import { exportTableCsv, messageFor } from '../services/operations/helpers';
 import { formatCurrency } from '../../../lib/formatters/formatters';
 import { type Status, StatusPill, SummaryStrip } from '../components/adminShared';
 import { AgentOptions } from '../components/backendOptions';
@@ -721,6 +721,57 @@ export function RecurringDepositsPage() {
         }
     };
 
+    const exportCsv = () => {
+        const headers = [
+            'RD account',
+            'Customer',
+            'Customer ID',
+            'Phone',
+            'Installment amount',
+            'Frequency',
+            'Due schedule',
+            'Maturity amount',
+            'Paid amount',
+            'Paid instalments',
+            'Pending instalments',
+            'Opened on',
+            'Maturity date',
+            'Status',
+            'Product code',
+            'Assigned agent',
+            'Branch',
+        ];
+        const rows = filteredRows.map((row) => {
+            const paid = row.installments.filter((item) => item.status === 'Paid').length;
+            const pending = row.installments.filter((item) => item.status !== 'Paid').length;
+            const rowPaidAmount = row.installments
+                .filter((item) => item.status === 'Paid')
+                .reduce((sum, item) => sum + (item.paidAmount && item.paidAmount > 0 ? item.paidAmount : (item.amount || row.monthlyAmount || 0)), 0);
+            const maturityAmount = calculateRdMaturity(row.monthlyAmount, row.tenureMonths ?? 0) ?? '';
+            return [
+                row.id,
+                row.customerName,
+                row.customerId,
+                row.customerPhone,
+                row.monthlyAmount,
+                row.frequency,
+                row.installmentDueDate,
+                maturityAmount,
+                rowPaidAmount,
+                paid,
+                pending,
+                row.openedOn,
+                row.maturityDate,
+                row.status,
+                row.productCode ?? '',
+                row.assignedAgent ?? '',
+                row.branch ?? '',
+            ];
+        });
+        exportTableCsv(`rd-accounts-${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
+        notify(`${filteredRows.length} RD account records exported.`);
+    };
+
     const openDetail = (record: RDRecord) => { setSelected(record); setModal('detail'); };
 
     // Statement data transformation for selected account
@@ -808,7 +859,7 @@ export function RecurringDepositsPage() {
                     <button className="filter-button" onClick={() => { setStatusFilter('Pending'); setPage(1); notify('Showing RD accounts with pending installments.'); }}>
                         <SlidersHorizontal size={15} /> Filters
                     </button>
-                    <button className="icon-button export-button" onClick={() => notify(`${filteredRows.length} RD account records prepared for export.`)} aria-label="Export RD data">
+                    <button className="icon-button export-button" onClick={exportCsv} aria-label="Export RD data" title="Export RD accounts (CSV)">
                         <Download size={16} />
                     </button>
                 </div>
